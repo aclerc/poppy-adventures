@@ -18,7 +18,9 @@ uv run main.py
 ```
 
 LEFT and RIGHT walk Poppy, UP jumps. Each cat that touches her takes one of her five stars and
-freezes her for a second; when they are all gone, press P to try again.
+freezes her for a second; when they are all gone, press P to try again. Hop up to collect paw
+coins, or jump on a cat to beat it and win its coin. The tenth coin brings the ice power: once
+Poppy has it, SPACE throws ice balls, and three hits beat a cat.
 
 To run formatting, linting and tests:
 
@@ -44,9 +46,12 @@ an explanatory message if this is missed.
 - `src/poppy_adventures/course.py` — the platforms of each course, in screen pixels.
 - `src/poppy_adventures/poppy.py` — how Poppy walks, jumps and lands. Imports no pygame, so
   it can be tested without a window.
-- `src/poppy_adventures/game.py` — the cats, the stars, losing and trying again. Also
-  imports no pygame.
-- `src/poppy_adventures/art.py` — draws the course, Poppy, the cats and the star bar.
-- `src/poppy_adventures/sprites.py` — paints Poppy and Spitclaw the cat, shaded to look rounded.
+- `src/poppy_adventures/game.py` — the rules: stars, coins, the ice power, landing on cats,
+  losing and trying again. Also imports no pygame.
+- `src/poppy_adventures/things.py` — cats, paw coins, the ice power and ice balls.
+- `src/poppy_adventures/art.py` — draws the course and everything on it, the star bar and the
+  coin count.
+- `src/poppy_adventures/sprites.py` — paints the characters (with walking legs), coins, ice and
+  grass, shaded to look rounded.
 - `src/poppy_adventures/app.py` — the window and the arrow keys.
 - `src/poppy_adventures/tuning.py` — every number worth tweaking during a playtest.

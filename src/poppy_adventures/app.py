@@ -1,4 +1,4 @@
-"""The game window: draws the game, and turns arrow keys into moves.
+"""The game window: draws the game, and turns key presses into moves.
 
 The loop is `async` because the browser build (pygbag) requires it to yield once a frame.
 """
@@ -17,6 +17,8 @@ MESSAGE_BORDER = 4
 INSTRUCTIONS = (
     "Poppy's Adventures",
     "LEFT and RIGHT walk Poppy, UP jumps",
+    "Collect paw coins, and jump on cats!",
+    "With the ice power, SPACE throws ice",
     "Press any key to start!",
 )
 LOST_MESSAGE = ("Bad luck! Press P to try again.",)
@@ -42,18 +44,40 @@ def draw_message(surface: pygame.Surface, lines: Sequence[str], *, font: pygame.
         surface.blit(image, rect)
 
 
-def draw_game(surface: pygame.Surface, game: Game, *, font: pygame.font.Font) -> None:
-    """Draw the course, Poppy, the cat and the star bar, and the try-again message once she has faded."""
+def poppy_tint(game: Game) -> art.Tint:
+    """Return the colour wash Poppy is drawn with: red while flashing, else blue once icy."""
+    if game.poppy_flashing:
+        return art.Tint.HURT
+    if game.icy:
+        return art.Tint.ICY
+    return art.Tint.NONE
+
+
+def draw_game(surface: pygame.Surface, game: Game, *, font: pygame.font.Font, counter_font: pygame.font.Font) -> None:
+    """Draw everything in the game, and the try-again message once Poppy has faded away."""
     art.draw_course(surface, game.poppy.course)
-    art.draw_cat(surface, feet=game.cat.feet)
+    for coin in game.coins:
+        art.draw_coin(surface, centre=coin.centre)
+    if game.ice_power is not None:
+        art.draw_ice_power(surface, centre=game.ice_power.centre)
+    cat = game.cat
+    art.draw_cat(surface, feet=cat.feet, phase=cat.walk_phase, opacity=cat.opacity, chilled=cat.chilled)
+    poppy = game.poppy
     art.draw_poppy(
         surface,
-        feet=game.poppy.feet,
-        facing=game.poppy.facing,
+        feet=poppy.feet,
+        facing=poppy.facing,
+        phase=poppy.walk_phase,
+        airborne=not poppy.on_ground,
         opacity=game.poppy_opacity,
-        flashing=game.poppy_flashing,
+        tint=poppy_tint(game),
     )
+    for ice_ball in game.ice_balls:
+        art.draw_ice_ball(surface, centre=ice_ball.centre)
+    for pop in game.coin_pops:
+        art.draw_coin(surface, centre=pop.centre, opacity=pop.opacity)
     art.draw_star_bar(surface, stars=game.stars)
+    art.draw_coin_counter(surface, coins=game.coins_collected, font=counter_font)
     if game.poppy_vanished:
         draw_message(surface, LOST_MESSAGE, font=font, centre=(TUNING.screen_width // 2, TUNING.screen_height // 2))
 
@@ -65,6 +89,7 @@ async def run() -> None:
     pygame.display.set_caption("Poppy's Adventures")
     clock = pygame.time.Clock()
     font = pygame.font.Font(None, TUNING.message_font_size)
+    counter_font = pygame.font.Font(None, TUNING.counter_font_size)
 
     game = Game()
     started = False
@@ -75,10 +100,12 @@ async def run() -> None:
                 running = False
             elif event.type == pygame.KEYDOWN and started and event.key == pygame.K_p:
                 game.try_again()
+            elif event.type == pygame.KEYDOWN and started and event.key == pygame.K_SPACE:
+                game.throw_ice_ball()
             elif event.type in {pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN}:
                 started = True
 
-        draw_game(screen, game, font=font)
+        draw_game(screen, game, font=font, counter_font=counter_font)
         if started:
             keys = pygame.key.get_pressed()
             game.steer(steering_direction(left_held=keys[pygame.K_LEFT], right_held=keys[pygame.K_RIGHT]))

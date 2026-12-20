@@ -21,6 +21,15 @@ class Poppy:
     direction: int = 0  # -1 walking left, 1 walking right, 0 standing still
     facing: int = 1  # -1 facing left, 1 facing right
     on_ground: bool = True
+    walked: float = 0.0  # how far she has walked along the grass, which sets where her legs are
+    walking: bool = False
+
+    @property
+    def walk_phase(self) -> float | None:
+        """How far through a stride her legs are, from 0 to 1, or None while she is not walking."""
+        if not self.walking:
+            return None
+        return self.walked / TUNING.stride_length % 1
 
     @property
     def feet(self) -> Point:
@@ -39,6 +48,11 @@ class Poppy:
             self.vertical_speed = -TUNING.jump_speed
             self.on_ground = False
 
+    def bounce(self) -> None:
+        """Spring up off something she landed on, like a cat."""
+        self.vertical_speed = -TUNING.bounce_speed
+        self.on_ground = False
+
     def tick(self, dt: float) -> None:
         """Advance Poppy by `dt` seconds."""
         while dt > 0:
@@ -48,8 +62,12 @@ class Poppy:
 
     def _step(self, dt: float) -> None:
         half_width = TUNING.poppy_width / 2
+        was_x = self.x
         self.x += self.direction * TUNING.walk_speed * dt
         self.x = min(max(self.x, half_width), TUNING.screen_width - half_width)
+        self.walking = self.on_ground and self.x != was_x
+        if self.walking:
+            self.walked += abs(self.x - was_x)
 
         if self.on_ground and self._platform_under(self.y) is None:
             self.on_ground = False

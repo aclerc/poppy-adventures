@@ -136,3 +136,43 @@ class TestTheCourse:
             hold(poppy, seconds=0.4, jump=True, direction=1)
             settle(poppy)
             assert poppy.y == platform.top, f"did not reach the step at {platform.left}"
+
+
+class TestStride:
+    @staticmethod
+    def test_no_stride_while_standing() -> None:
+        poppy = Poppy()
+        hold(poppy, seconds=0.2)
+        assert poppy.walk_phase is None
+
+    @staticmethod
+    def test_the_stride_keeps_pace_with_the_ground_covered() -> None:
+        poppy = Poppy(x=300)
+        poppy.steer(1)
+        poppy.tick(0.01)
+        start = poppy.walk_phase
+        poppy.tick(TUNING.stride_length / TUNING.walk_speed / 4)
+        assert start is not None
+        assert poppy.walk_phase is not None
+        assert abs((poppy.walk_phase - start) % 1 - 0.25) < 1e-6
+
+    @staticmethod
+    def test_no_stride_in_the_air() -> None:
+        poppy = Poppy(x=700)
+        hold(poppy, seconds=0.2, direction=1, jump=True)
+        assert not poppy.on_ground
+        assert poppy.walk_phase is None
+
+    @staticmethod
+    def test_no_stride_when_pushing_against_the_edge() -> None:
+        poppy = Poppy()
+        hold(poppy, seconds=2, direction=-1)
+        assert poppy.walk_phase is None
+
+
+def test_bounce_springs_her_up() -> None:
+    """Landing on a cat throws her back up into the air."""
+    poppy = Poppy(x=700)
+    poppy.bounce()
+    hold(poppy, seconds=0.2)
+    assert poppy.y < GROUND.top - 50

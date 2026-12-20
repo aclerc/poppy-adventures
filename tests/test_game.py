@@ -7,8 +7,9 @@ whole screen, or play until Poppy has lost every star, in a fraction of a second
 import itertools
 
 from poppy_adventures.course import STARTING_COURSE
-from poppy_adventures.game import Cat, Game, boxes_overlap
+from poppy_adventures.game import Game
 from poppy_adventures.poppy import Poppy
+from poppy_adventures.things import Cat, IceBall, IcePower, PawCoin, boxes_overlap
 from poppy_adventures.tuning import TUNING
 
 FRAME = 1 / TUNING.frames_per_second
@@ -284,3 +285,276 @@ class TestStunned:
         game.seconds_stunned = 0.5
         game.try_again()
         assert not game.poppy_stunned
+
+
+MIDDLE = TUNING.screen_width / 2
+
+
+def ready_to_throw() -> Game:
+    """Return a game with an icy Poppy on the bottom grass in the middle, facing right."""
+    return Game(poppy=Poppy(x=MIDDLE), icy=True)
+
+
+def throw(game: Game, *, balls: int) -> None:
+    """Throw ice balls one after another, waiting between them as the game makes her."""
+    for _ in range(balls):
+        game.throw_ice_ball()
+        game.tick(TUNING.seconds_between_ice_balls)
+
+
+class TestPawCoins:
+    @staticmethod
+    def test_the_course_starts_with_its_coins() -> None:
+        assert [coin.centre for coin in Game().coins] == list(STARTING_COURSE.coins)
+
+    @staticmethod
+    def test_walking_under_a_coin_does_not_pick_it_up() -> None:
+        # They float above the grass, so Poppy has to hop to reach them.
+        game = Game(poppy=Poppy(x=380))
+        game.cat = Cat(ground=GROUND, x=-1000)
+        for _ in range(round(2.5 / FRAME)):
+            game.steer(1)
+            game.tick(FRAME)
+        assert game.coins_collected == 0
+
+    @staticmethod
+    def test_jumping_into_a_coin_picks_it_up() -> None:
+        x, _ = STARTING_COURSE.coins[0]
+        game = Game(poppy=Poppy(x=x))
+        game.jump()
+        play(game, seconds=0.3)
+        assert game.coins_collected == 1
+        assert len(game.coins) == len(STARTING_COURSE.coins) - 1
+
+    @staticmethod
+    def test_a_coin_can_only_be_picked_up_once() -> None:
+        x, _ = STARTING_COURSE.coins[0]
+        game = Game(poppy=Poppy(x=x))
+        for _ in range(3):
+            game.jump()
+            play(game, seconds=1)
+        assert game.coins_collected == 1
+
+
+class TestIcePower:
+    @staticmethod
+    def test_appears_in_front_of_poppy_with_the_tenth_coin() -> None:
+        game = safe_game()
+        game.coins_collected = TUNING.coins_for_ice_power - 1
+        game.poppy.facing = -1
+        game.coins.append(PawCoin(x=game.poppy.x, y=game.poppy.y - 20))
+        game.tick(FRAME)
+        assert game.ice_power is not None
+        assert game.ice_power.x == game.poppy.x - TUNING.ice_power_distance
+
+    @staticmethod
+    def test_does_not_appear_before_the_tenth_coin() -> None:
+        game = safe_game()
+        game.coins_collected = TUNING.coins_for_ice_power - 2
+        game.coins.append(PawCoin(x=game.poppy.x, y=game.poppy.y - 20))
+        game.tick(FRAME)
+        assert game.ice_power is None
+
+    @staticmethod
+    def test_appears_only_once() -> None:
+        game = Game(poppy=Poppy(x=MIDDLE), coins_collected=TUNING.coins_for_ice_power - 1)
+        game.coins = [PawCoin(x=MIDDLE, y=GROUND - 20)]
+        game.tick(FRAME)
+        game.ice_power = None
+        game.coins = [PawCoin(x=MIDDLE, y=GROUND - 20)]
+        game.tick(FRAME)
+        assert game.coins_collected == TUNING.coins_for_ice_power + 1
+        assert game.ice_power is None
+
+    @staticmethod
+    def test_appears_behind_poppy_when_she_is_at_the_edge() -> None:
+        game = Game(poppy=Poppy(x=TUNING.screen_width - 40, facing=1), coins_collected=TUNING.coins_for_ice_power - 1)
+        game.coins = [PawCoin(x=game.poppy.x, y=GROUND - 20)]
+        game.tick(FRAME)
+        # With no room in front of her, it appears behind her instead, still clear of her so
+        # she has to go and get it.
+        assert game.ice_power is not None
+        assert game.ice_power.x == game.poppy.x - TUNING.ice_power_distance
+        assert not game.icy
+
+    @staticmethod
+    def test_walking_into_it_turns_poppy_icy() -> None:
+        game = Game(poppy=Poppy(x=MIDDLE))
+        game.cat = Cat(ground=GROUND, x=-1000)
+        game.ice_power = IcePower(x=MIDDLE + TUNING.ice_power_distance, y=GROUND - TUNING.ice_ball_height)
+        for _ in range(round(0.5 / FRAME)):
+            game.steer(1)
+            game.tick(FRAME)
+        assert game.icy
+        assert game.ice_power is None
+
+
+class TestIceBalls:
+    @staticmethod
+    def test_poppy_cannot_throw_before_she_is_icy() -> None:
+        game = Game()
+        game.throw_ice_ball()
+        assert game.ice_balls == []
+
+    @staticmethod
+    def test_she_throws_the_way_she_faces() -> None:
+        game = ready_to_throw()
+        game.poppy.facing = -1
+        game.throw_ice_ball()
+        assert game.ice_balls[0].direction == -1
+        assert game.ice_balls[0].x < game.poppy.x
+
+    @staticmethod
+    def test_one_ball_per_press_however_fast_the_presses() -> None:
+        game = ready_to_throw()
+        game.throw_ice_ball()
+        game.throw_ice_ball()
+        assert len(game.ice_balls) == 1
+
+    @staticmethod
+    def test_she_cannot_throw_while_stunned() -> None:
+        game = ready_to_throw()
+        game.seconds_stunned = 0.5
+        game.throw_ice_ball()
+        assert game.ice_balls == []
+
+    @staticmethod
+    def test_a_ball_flies_off_the_screen_and_is_gone() -> None:
+        game = ready_to_throw()
+        game.cat = Cat(ground=GROUND, x=-1000)
+        game.throw_ice_ball()
+        play(game, seconds=2)
+        assert game.ice_balls == []
+
+    @staticmethod
+    def test_a_ball_thrown_from_a_step_flies_over_the_cats() -> None:
+        step = STARTING_COURSE.platforms[1]
+        game = Game(poppy=Poppy(x=step.left + 60, y=step.top), icy=True)
+        game.cat = Cat(ground=GROUND, x=step.left + 200)
+        game.throw_ice_ball()
+        play(game, seconds=0.5)
+        assert game.cat.ice_hits == 0
+
+    @staticmethod
+    def test_a_ball_that_hits_a_cat_is_used_up() -> None:
+        game = ready_to_throw()
+        game.cat = Cat(ground=GROUND, x=MIDDLE + 200)
+        game.throw_ice_ball()
+        play(game, seconds=0.3)
+        assert game.cat.ice_hits == 1
+        assert game.ice_balls == []
+
+    @staticmethod
+    def test_two_hits_do_not_beat_a_cat() -> None:
+        game = ready_to_throw()
+        game.cat = Cat(ground=GROUND, x=TUNING.screen_width - 20)
+        throw(game, balls=2)
+        play(game, seconds=1)
+        assert game.cat.ice_hits == 2
+        assert not game.cat.beaten
+
+    @staticmethod
+    def test_three_hits_beat_a_cat_and_leave_a_coin_where_it_was() -> None:
+        game = ready_to_throw()
+        game.cat = Cat(ground=GROUND, x=TUNING.screen_width - 20)
+        hit = game.cat
+        throw(game, balls=3)
+        play(game, seconds=1)
+        assert hit.beaten
+        coin = game.coins[-1]
+        assert abs(coin.x - hit.x) < 1
+        assert coin.y == GROUND - TUNING.coin_float
+
+    @staticmethod
+    def test_poppy_can_walk_into_a_beaten_cats_coin() -> None:
+        game = ready_to_throw()
+        game.cat = Cat(ground=GROUND, x=TUNING.screen_width - 20)
+        throw(game, balls=3)
+        play(game, seconds=1)
+        coins = game.coins_collected
+        for _ in range(round(2 / FRAME)):
+            game.steer(1)
+            game.tick(FRAME)
+        assert game.coins_collected == coins + 1
+
+    @staticmethod
+    def test_a_beaten_cat_is_harmless_as_it_fades() -> None:
+        game = Game(poppy=Poppy(x=MIDDLE))
+        game.cat = Cat(ground=GROUND, x=MIDDLE + 20)
+        game.cat.beat()
+        game.tick(FRAME)
+        assert game.stars == TUNING.max_stars
+
+    @staticmethod
+    def test_a_new_cat_comes_in_from_the_right_once_one_has_faded() -> None:
+        game = safe_game()
+        game.cat = Cat(ground=GROUND, x=MIDDLE)
+        game.cat.beat()
+        play(game, seconds=TUNING.cat_fade_seconds + 0.05)
+        assert not game.cat.beaten
+        assert game.cat.x > TUNING.screen_width - 10
+
+
+class TestLandingOnACat:
+    @staticmethod
+    def test_jumping_onto_a_cat_beats_it_and_wins_a_coin() -> None:
+        # Jump on the spot with the cat timed to be under her as she comes down.
+        landing_time = 0.79  # about when a jump from the grass comes back down to a cat's back
+        game = Game(poppy=Poppy(x=MIDDLE))
+        game.cat = Cat(ground=GROUND, x=MIDDLE + TUNING.cat_speed * landing_time)
+        game.jump()
+        play(game, seconds=1)
+        assert game.cat.beaten
+        assert game.coins_collected == 1
+        assert game.stars == TUNING.max_stars
+
+    @staticmethod
+    def test_she_bounces_up_off_the_cat() -> None:
+        game = Game(poppy=Poppy(x=MIDDLE, y=GROUND - 60, on_ground=False))
+        game.cat = Cat(ground=GROUND, x=MIDDLE)
+        play(game, seconds=0.15)
+        assert game.cat.beaten
+        assert game.poppy.vertical_speed < 0
+
+    @staticmethod
+    def test_the_coin_shows_rising_from_where_the_cat_was() -> None:
+        game = Game(poppy=Poppy(x=MIDDLE, y=GROUND - 60, on_ground=False))
+        game.cat = Cat(ground=GROUND, x=MIDDLE)
+        play(game, seconds=0.15)
+        assert len(game.coin_pops) == 1
+        assert abs(game.coin_pops[0].x - game.cat.x) < 1
+        play(game, seconds=TUNING.coin_pop_seconds)
+        assert game.coin_pops == []
+
+    @staticmethod
+    def test_a_cat_walking_into_her_side_still_hurts() -> None:
+        # Poppy is only just off the grass, coming down, when the cat reaches her: her
+        # paws are already below its back, so that is not landing on it.
+        game = Game(poppy=Poppy(x=MIDDLE, y=GROUND - 10, on_ground=False))
+        game.cat = Cat(ground=GROUND, x=MIDDLE + 40)
+        play(game, seconds=0.2)
+        assert not game.cat.beaten
+        assert game.stars == TUNING.max_stars - 1
+
+    @staticmethod
+    def test_the_last_star_lost_and_a_landing_never_happen_together() -> None:
+        game = Game(poppy=Poppy(x=MIDDLE, y=GROUND - 60, on_ground=False), stars=1)
+        game.cat = Cat(ground=GROUND, x=MIDDLE)
+        play(game, seconds=0.15)
+        assert game.stars == 1
+
+
+class TestTryingAgainResetsEverything:
+    @staticmethod
+    def test_coins_ice_and_balls_all_start_over() -> None:
+        game = Game(icy=True, coins_collected=12, ice_power_given=True)
+        game.coins = []
+        game.ice_balls = [IceBall(x=100, y=100, direction=1)]
+        game.stars = 0
+        play(game, seconds=TUNING.fade_seconds + 0.1)
+        game.try_again()
+        assert game.coins_collected == 0
+        assert not game.icy
+        assert not game.ice_power_given
+        assert game.ice_balls == []
+        assert len(game.coins) == len(STARTING_COURSE.coins)

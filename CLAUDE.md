@@ -21,12 +21,15 @@ narrate development, justify design decisions, or explain past bugs.
   - `course.py` — `Course` and `Platform`; `STARTING_COURSE` traced from the concept art.
   - `poppy.py` — `Poppy`'s movement. Imports no pygame and reads no clock; `tick(dt)` takes
     the time step from its caller.
-  - `game.py` — `Game`: Poppy, the one cat on screen, her stars, being stunned, fading and
-    trying again.
-    Same rule as `poppy.py`: no pygame, no clock.
-  - `art.py` — draws courses and the star bar, and places the characters.
-  - `sprites.py` — paints Poppy and Spitclaw from `docs/untracked/characters.jpeg`: shaded
-    pygame primitives, painted at 4x and shrunk smoothly.
+  - `game.py` — `Game`: Poppy, the one cat on screen, stars, being stunned, paw coins, the
+    ice power, landing on cats, fading and trying again. Same rule as `poppy.py`: no pygame,
+    no clock.
+  - `things.py` — `Cat`, `PawCoin`, `CoinPop`, `IcePower`, `IceBall`, and hit boxes. No pygame.
+  - `art.py` — draws the course (once, then cached), places everything on it, and draws the
+    star bar and coin count. Caches each walking frame and tint of each character.
+  - `sprites.py` — paints Poppy, Spitclaw, coins, ice and grass from
+    `docs/untracked/characters.jpeg`: shaded pygame primitives, painted at 4x and shrunk
+    smoothly. `paw_position` is the walk cycle.
   - `app.py` — the pygame window and keyboard.
   - `tuning.py` — every number worth changing during a playtest.
 - **`tests/`** — mirrors the package layout.

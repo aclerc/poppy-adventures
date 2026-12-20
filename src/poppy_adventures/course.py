@@ -6,6 +6,7 @@ Positions are screen pixels, traced from the concept drawing of the course.
 from dataclasses import dataclass
 
 Rectangle = tuple[int, int, int, int]  # left, top, width, height
+Point = tuple[int, int]
 
 
 @dataclass(frozen=True)
@@ -25,10 +26,11 @@ class Platform:
 
 @dataclass(frozen=True)
 class Course:
-    """One course: its grass platforms and the scenery drawn behind them."""
+    """One course: its grass platforms, its paw coins, and the scenery drawn behind them."""
 
     platforms: tuple[Platform, ...]  # the first is the ground along the bottom
     dirt: tuple[Rectangle, ...]
+    coins: tuple[Point, ...] = ()  # the middle of each paw coin
 
     @property
     def ground(self) -> Platform:
@@ -49,4 +51,5 @@ STARTING_COURSE = Course(
         (20, 90, 290, 320),  # the cliff, down to the low step
         (20, 410, 140, 90),  # and its foot, down to the ground
     ),
+    coins=((425, 430), (578, 430), (703, 430), (840, 430)),  # floating over the bottom grass: hop to get them
 )

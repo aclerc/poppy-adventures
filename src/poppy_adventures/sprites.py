@@ -1,4 +1,4 @@
-"""Paints Poppy and Spitclaw the cat, shaded so they look rounded.
+"""Paints the characters, coins, ice and grass, shaded so they look rounded.
 
 Each character is painted `SCALE` times larger than it is shown, then shrunk smoothly, which
 softens its edges. Coordinates below are in the final, shown size. Each body part is filled
@@ -8,6 +8,7 @@ with a gradient lit from the top left, given a soft highlight, and outlined in i
 import itertools
 import math
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 
 import pygame
 
@@ -68,10 +69,17 @@ def _gradient(size: tuple[int, int], *, colour: Colour, across: bool) -> pygame.
     return surface
 
 
-def _shaded(
-    canvas: pygame.Surface, paint: Painter, *, colour: Colour, across: bool = False, outline: bool = True
+def _shaded(  # noqa: PLR0913
+    canvas: pygame.Surface,
+    paint: Painter,
+    *,
+    colour: Colour,
+    across: bool = False,
+    outline: bool = True,
+    highlight: bool = True,
+    outline_colour: Colour = TUNING.ink_colour,
 ) -> None:
-    """Paint a body part: a gradient fill, a soft highlight on its top left, and an ink outline."""
+    """Paint a part: a gradient fill, a soft highlight on its top left, and an outline."""
     mask = pygame.Surface(canvas.get_size(), pygame.SRCALPHA)
     paint(mask, WHITE, 0)
     bounds = mask.get_bounding_rect()
@@ -83,16 +91,17 @@ def _shaded(
         _gradient(bounds.size, colour=colour, across=across), bounds.topleft, special_flags=pygame.BLEND_RGBA_MULT
     )
 
-    glow = pygame.Surface(canvas.get_size(), pygame.SRCALPHA)
-    spot = pygame.Rect(0, 0, round(bounds.width * 0.45), round(bounds.height * 0.35))
-    spot.center = (round(bounds.left + bounds.width * 0.38), round(bounds.top + bounds.height * 0.28))
-    pygame.draw.ellipse(glow, (*WHITE, HIGHLIGHT_ALPHA), spot)
-    glow.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
-    part.blit(glow, (0, 0))
+    if highlight:
+        glow = pygame.Surface(canvas.get_size(), pygame.SRCALPHA)
+        spot = pygame.Rect(0, 0, round(bounds.width * 0.45), round(bounds.height * 0.35))
+        spot.center = (round(bounds.left + bounds.width * 0.38), round(bounds.top + bounds.height * 0.28))
+        pygame.draw.ellipse(glow, (*WHITE, HIGHLIGHT_ALPHA), spot)
+        glow.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+        part.blit(glow, (0, 0))
 
     canvas.blit(part, (0, 0))
     if outline:
-        paint(canvas, TUNING.ink_colour, _ink_width())
+        paint(canvas, outline_colour, _ink_width())
 
 
 def _polygon(points: Sequence[Spot]) -> Painter:
@@ -168,24 +177,79 @@ def _shrink(canvas: pygame.Surface) -> pygame.Surface:
     return pygame.transform.smoothscale(canvas, (canvas.get_width() // SCALE, canvas.get_height() // SCALE))
 
 
-def paint_poppy() -> pygame.Surface:
-    """Paint Poppy facing right, `poppy_width` by `poppy_height`, her paws along the bottom."""
+@dataclass(frozen=True)
+class Leg:
+    """A leg: where it joins the body, where its paw rests when standing, and when it steps.
+
+    `step` is how far through a stride, from 0 to 1, this leg starts swinging forward.
+    """
+
+    hip: Spot
+    paw: Spot
+    step: float
+    far: bool  # on the far side of the body, so drawn darker and first
+
+
+def paw_position(leg: Leg, *, phase: float | None, airborne: bool, forward: int) -> Spot:
+    """Return where a leg's paw is: at rest, stretched out in a leap, or swinging in a stride.
+
+    While walking, each paw slides back along the ground, then lifts and swings forward.
+    `forward` is the way the body faces: 1 for right, -1 for left.
+    """
+    x, y = leg.paw
+    if airborne:
+        is_front = leg.step % 0.5 > 0
+        return (x + forward * TUNING.leg_reach * (1 if is_front else -1), y - TUNING.leg_lift)
+    if phase is None:
+        return leg.paw
+    angle = math.tau * (phase - leg.step)
+    swing = -math.cos(angle)  # from -1 at the back of the stride to 1 at the front
+    lift = max(0.0, math.sin(angle)) * TUNING.leg_lift
+    return (x + forward * TUNING.leg_reach * swing, y - lift)
+
+
+POPPY_LEGS = (  # a walk: far back, far front, near back, near front
+    Leg(hip=(13, 42), paw=(12, 59), step=0.0, far=True),
+    Leg(hip=(45, 42), paw=(47, 59), step=0.25, far=True),
+    Leg(hip=(23, 42), paw=(22, 59), step=0.5, far=False),
+    Leg(hip=(53, 42), paw=(55, 59), step=0.75, far=False),
+)
+
+CAT_LEGS = (
+    Leg(hip=(56, 48), paw=(57, 66), step=0.0, far=True),
+    Leg(hip=(18, 48), paw=(17, 66), step=0.25, far=True),
+    Leg(hip=(61, 48), paw=(61, 66), step=0.5, far=False),
+    Leg(hip=(27, 48), paw=(27, 66), step=0.75, far=False),
+)
+
+
+@dataclass(frozen=True)
+class Coat:
+    """The colours Poppy is painted in."""
+
+    fur: Colour = TUNING.poppy_colour
+    ears: Colour = TUNING.poppy_ear_colour  # and paws
+    nose: Colour = TUNING.poppy_nose_colour
+
+
+ICY_COAT = Coat(fur=TUNING.icy_colour, ears=TUNING.icy_ear_colour, nose=TUNING.icy_nose_colour)
+
+
+def paint_poppy(*, phase: float | None = None, airborne: bool = False, coat: Coat = Coat()) -> pygame.Surface:
+    """Paint Poppy facing right, `poppy_width` by `poppy_height`, her paws along the bottom.
+
+    `phase` is how far through a stride she is, or None to stand; `airborne` paints a leap.
+    """
     canvas = _canvas(TUNING.poppy_width, TUNING.poppy_height)
-    fur, ears = TUNING.poppy_colour, TUNING.poppy_ear_colour
+    fur, ears = coat.fur, coat.ears
     far_fur = mix(fur, BLACK, 0.15)
 
     _shaded_tube(canvas, [(17, 37), (11, 27), (10, 16), (14, 4)], radius=5.5, tip_radius=1.5, colour=fur)
 
-    legs = (
-        ((13, 42), (10, 59), far_fur),
-        ((45, 42), (48, 59), far_fur),
-        ((23, 42), (22, 59), fur),
-        ((53, 42), (57, 59), fur),
-    )
-    for hip, foot, colour in legs:
-        _shaded_tube(canvas, [hip, foot], radius=3.6, colour=colour)
-    for _, foot, _colour in legs:
-        _shaded(canvas, _ellipse(_box(foot[0] - 6.5, foot[1] - 3, 13, 9)), colour=ears)
+    for leg in POPPY_LEGS:
+        foot = paw_position(leg, phase=phase, airborne=airborne, forward=1)
+        _shaded_tube(canvas, [leg.hip, foot], radius=3.6, colour=far_fur if leg.far else fur)
+        _shaded(canvas, _ellipse(_box(foot[0] - 6.5, foot[1] - 3, 13, 9)), colour=mix(ears, BLACK, 0.15 * leg.far))
         _claws(canvas, foot=(foot[0], foot[1] + 1.5), width=6, length=3)
 
     _shaded(canvas, _rounded_rect(_box(9, 29, 50, 19), corner=8), colour=fur)
@@ -200,15 +264,18 @@ def paint_poppy() -> pygame.Surface:
         pygame.draw.circle(canvas, WHITE, _at(eye), 3.2 * SCALE)
         pygame.draw.circle(canvas, TUNING.ink_colour, _at(eye), 2.6 * SCALE)
         _eye_shine(canvas, (eye[0] - 0.8, eye[1] - 0.8))
-    _shaded(canvas, _circle((53, 23.5), 3.2), colour=TUNING.poppy_nose_colour)
+    _shaded(canvas, _circle((53, 23.5), 3.2), colour=coat.nose)
     _line(canvas, (53, 26.5), (53, 28), colour=TUNING.ink_colour)
     pygame.draw.arc(canvas, TUNING.ink_colour, _box(48, 24, 5, 5), math.pi * 1.0, math.pi * 1.9, _ink_width())
     pygame.draw.arc(canvas, TUNING.ink_colour, _box(53, 24, 5, 5), math.pi * 1.1, math.pi * 2.0, _ink_width())
     return _shrink(canvas)
 
 
-def paint_cat() -> pygame.Surface:
-    """Paint Spitclaw facing left, `cat_width` by `cat_height`, paws along the bottom."""
+def paint_cat(*, phase: float | None = None) -> pygame.Surface:
+    """Paint Spitclaw facing left, `cat_width` by `cat_height`, paws along the bottom.
+
+    `phase` is how far through a stride it is, or None to stand still.
+    """
     canvas = _canvas(TUNING.cat_width, TUNING.cat_height)
     fur, ink = TUNING.cat_colour, TUNING.ink_colour
     far_fur = mix(fur, BLACK, 0.15)
@@ -219,15 +286,10 @@ def paint_cat() -> pygame.Surface:
         if fraction < 0.9:  # noqa: PLR2004
             _line(canvas, (x - 4, y - 1), (x + 4, y + 1), colour=TUNING.cat_stripe_colour, width=1.4)
 
-    legs = (
-        ((18, 48), (17, 66), far_fur),
-        ((53, 48), (61, 66), far_fur),
-        ((27, 48), (27, 66), fur),
-        ((61, 48), (52, 66), fur),
-    )
-    for hip, foot, colour in legs:
-        _shaded_tube(canvas, [hip, foot], radius=3.0, colour=colour)
-    for _, foot, colour in legs:
+    for leg in CAT_LEGS:
+        foot = paw_position(leg, phase=phase, airborne=False, forward=-1)
+        colour = far_fur if leg.far else fur
+        _shaded_tube(canvas, [leg.hip, foot], radius=3.0, colour=colour)
         _shaded(canvas, _ellipse(_box(foot[0] - 5, foot[1] - 2.5, 10, 7)), colour=colour)
         _claws(canvas, foot=(foot[0], foot[1] + 1), width=5, length=2.5)
 
@@ -258,3 +320,97 @@ def paint_cat() -> pygame.Surface:
         for end_y in (31, 35, 39):
             _line(canvas, root, (19 + side * 18, end_y), colour=TUNING.cat_whisker_colour, width=0.8)
     return _shrink(canvas)
+
+
+def paint_coin() -> pygame.Surface:
+    """Paint a paw coin, `coin_radius` across, its darker edge showing on the right."""
+    radius = TUNING.coin_radius
+    size = 2 * radius + 6
+    canvas = _canvas(size, size)
+    middle = (radius + 2, size / 2)
+    _shaded(canvas, _circle((middle[0] + 2.5, middle[1]), radius), colour=TUNING.coin_rim_colour, highlight=False)
+    _shaded(canvas, _circle(middle, radius), colour=TUNING.coin_colour)
+
+    paw, unit = TUNING.coin_paw_colour, radius / 15
+    pad = _box(middle[0] - 6 * unit, middle[1] - 0.5 * unit, 12 * unit, 9 * unit)
+    _shaded(canvas, _ellipse(pad), colour=paw, outline=False)
+    for dx, dy in ((-7.5, -4), (-3, -8.5), (3, -8.5), (7.5, -4)):
+        toe = _box(middle[0] + (dx - 2) * unit, middle[1] + (dy - 2.5) * unit, 4 * unit, 5 * unit)
+        _shaded(canvas, _ellipse(toe), colour=paw, outline=False)
+    return _shrink(canvas)
+
+
+def paint_ice_power() -> pygame.Surface:
+    """Paint the ice power: a lumpy dark blue star with a pale blue middle."""
+    radius = TUNING.ice_power_radius
+    size = 2 * radius + 4
+    canvas = _canvas(size, size)
+    middle = (size / 2, size / 2)
+
+    def star(reach: float, *, wobble: float) -> list[Spot]:
+        points = []
+        for index in range(10):
+            point_reach = reach * (1 + wobble * math.sin(index * 2.3)) if index % 2 == 0 else reach * 0.48
+            angle = -math.pi / 2 + index * math.pi / 5
+            points.append((middle[0] + point_reach * math.cos(angle), middle[1] + point_reach * math.sin(angle)))
+        return points
+
+    _shaded(canvas, _polygon(star(radius * 0.92, wobble=0.08)), colour=TUNING.ice_power_colour)
+    _shaded(canvas, _polygon(star(radius * 0.5, wobble=0.15)), colour=TUNING.ice_power_inner_colour, outline=False)
+    return _shrink(canvas)
+
+
+def paint_ice_ball() -> pygame.Surface:
+    """Paint an ice ball: a pale blue ball with a bright glint."""
+    radius = TUNING.ice_ball_radius
+    size = 2 * radius + 4
+    canvas = _canvas(size, size)
+    middle = (size / 2, size / 2)
+    _shaded(canvas, _circle(middle, radius), colour=TUNING.ice_ball_colour, outline_colour=TUNING.ice_power_colour)
+    pygame.draw.circle(canvas, WHITE, _at((middle[0] - radius * 0.35, middle[1] - radius * 0.35)), radius * 0.3 * SCALE)
+    return _shrink(canvas)
+
+
+def paint_grass(*, width: int, thickness: int) -> pygame.Surface:
+    """Paint a strip of grass `width` long, its top `grass_tuft` pixels down from the top of the picture.
+
+    The strip has a lit top surface, a shaded front, rounded clumps hanging below, and tufts
+    sticking up.
+    """
+    tuft = TUNING.grass_tuft
+    canvas = _canvas(width, tuft + thickness + 8)
+    grass = TUNING.grass_colour
+    edge = mix(grass, BLACK, 0.5)
+    body_height = thickness * 0.65
+    clump_width = 22.0
+    clumps = [
+        (x - clump_width / 2, tuft + body_height - 7, clump_width, thickness - body_height + 7 + index % 3 * 4)
+        for index, x in enumerate(_frange(clump_width / 2, width, clump_width))
+    ]
+
+    grow = INK_WIDTH
+    for left, top, clump_w, clump_h in clumps:
+        pygame.draw.ellipse(canvas, edge, _box(left - grow, top - grow, clump_w + 2 * grow, clump_h + 2 * grow))
+    pygame.draw.rect(canvas, edge, _box(0, tuft - grow, width, body_height + 2 * grow), border_radius=SCALE * 3)
+    for left, top, clump_w, clump_h in clumps:
+        _shaded(canvas, _ellipse(_box(left, top, clump_w, clump_h)), colour=mix(grass, BLACK, 0.12), outline=False)
+    _shaded(
+        canvas, _rounded_rect(_box(0, tuft, width, body_height), corner=3), colour=grass, outline=False, highlight=False
+    )
+
+    top_face = _rounded_rect(_box(0, tuft, width, TUNING.grass_top_face), corner=3)
+    _shaded(canvas, top_face, colour=TUNING.grass_highlight_colour, outline=False, highlight=False)
+    _line(canvas, (0, tuft + TUNING.grass_top_face), (width, tuft + TUNING.grass_top_face), colour=edge, width=0.8)
+
+    blade_colour = mix(grass, TUNING.grass_highlight_colour, 0.4)
+    for index, x in enumerate(_frange(2, width - 2, 5)):
+        lean = (index * 7 % 5 - 2) * 0.8
+        height = tuft - 1 + index * 3 % 3
+        blade = [(x - 1.6, tuft + 2), (x + lean, tuft + 2 - height), (x + 1.6, tuft + 2)]
+        pygame.draw.polygon(canvas, blade_colour, [_at(point) for point in blade])
+    return _shrink(canvas)
+
+
+def _frange(start: float, stop: float, step: float) -> list[float]:
+    count = max(0, math.ceil((stop - start) / step))
+    return [start + index * step for index in range(count)]
