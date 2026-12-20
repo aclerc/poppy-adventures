@@ -69,3 +69,56 @@ class TestPoppy:
 
         assert head_side(1) == 1
         assert head_side(-1) == -1
+
+
+class TestCat:
+    @staticmethod
+    def test_stands_on_its_feet_within_its_box() -> None:
+        surface = blank_surface()
+        art.draw_cat(surface, feet=(480, 300))
+        columns = painted_columns(surface)
+        assert min(columns) >= 480 - TUNING.cat_width // 2
+        assert max(columns) < 480 + TUNING.cat_width // 2
+        assert colour_at(surface, (480, 301)) == SENTINEL
+
+    @staticmethod
+    def test_faces_left_the_way_it_walks() -> None:
+        # Its red eyes are on its head, at the front: the left-hand side.
+        surface = blank_surface()
+        art.draw_cat(surface, feet=(480, 300))
+        red = [
+            x for x in range(400, 560) for y in range(230, 300) if colour_at(surface, (x, y)) == TUNING.cat_eye_colour
+        ]
+        assert red
+        assert max(red) < 480
+
+
+class TestStarBar:
+    @staticmethod
+    def test_sits_along_the_bottom_of_the_screen() -> None:
+        bar = art.star_bar_rect()
+        assert bar.bottom <= TUNING.screen_height
+        assert bar.top > STARTING_COURSE.ground.top
+
+    @staticmethod
+    def test_draws_one_star_for_each_left() -> None:
+        for stars in range(TUNING.max_stars + 1):
+            surface = blank_surface()
+            art.draw_star_bar(surface, stars=stars)
+            lit = [colour_at(surface, centre) == TUNING.star_colour for centre in art.star_centres()]
+            assert lit == [True] * stars + [False] * (TUNING.max_stars - stars)
+
+
+class TestPoppyFading:
+    @staticmethod
+    def test_a_faded_poppy_is_not_drawn() -> None:
+        surface = blank_surface()
+        art.draw_poppy(surface, feet=(480, 300), facing=1, opacity=0)
+        assert painted_columns(surface) == []
+
+    @staticmethod
+    def test_a_half_faded_poppy_lets_the_background_through() -> None:
+        surface = blank_surface()
+        art.draw_poppy(surface, feet=(480, 300), facing=1, opacity=0.5)
+        body = colour_at(surface, (480, 300 - 25))
+        assert body not in {TUNING.poppy_colour, SENTINEL}

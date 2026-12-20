@@ -37,6 +37,25 @@ class Tuning:
     jump_speed: float = 760.0
     gravity: float = 1800.0  # with `jump_speed`, a jump rises about 160 pixels
 
+    poppy_hit_size: Point = (44, 44)  # the part of her a cat has to touch: body and head, not tail
+    fade_seconds: float = 2.0  # how long she takes to fade away after the last star goes
+
+    cat_colour: Colour = (232, 118, 34)
+    cat_stripe_colour: Colour = (150, 70, 20)
+    cat_eye_colour: Colour = (210, 40, 40)
+    cat_ear_colour: Colour = (96, 52, 120)
+    cat_width: int = 72  # nose to tail
+    cat_height: int = 66  # paws to ear tufts
+    cat_hit_size: Point = (48, 40)
+    cat_speed: float = 180.0  # fast enough that jumping on the spot clears a cat
+
+    max_stars: int = 5
+    star_colour: Colour = (250, 205, 60)
+    star_radius: int = 12
+    star_spacing: int = 36
+    star_bar_height: int = 34
+    star_bar_colour: Colour = (30, 26, 24)
+
     message_font_size: int = 32
 
 

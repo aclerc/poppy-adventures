@@ -1,4 +1,4 @@
-"""The game window: draws the course and Poppy, and turns arrow keys into moves.
+"""The game window: draws the game, and turns arrow keys into moves.
 
 The loop is `async` because the browser build (pygbag) requires it to yield once a frame.
 """
@@ -9,7 +9,7 @@ from collections.abc import Sequence
 import pygame
 
 from poppy_adventures import art
-from poppy_adventures.poppy import Poppy
+from poppy_adventures.game import Game
 from poppy_adventures.tuning import TUNING, Point
 
 MESSAGE_LINE_SPACING = 44
@@ -19,6 +19,7 @@ INSTRUCTIONS = (
     "LEFT and RIGHT walk Poppy, UP jumps",
     "Press any key to start!",
 )
+LOST_MESSAGE = ("Bad luck! Press P to try again.",)
 
 
 def steering_direction(*, left_held: bool, right_held: bool) -> int:
@@ -41,10 +42,14 @@ def draw_message(surface: pygame.Surface, lines: Sequence[str], *, font: pygame.
         surface.blit(image, rect)
 
 
-def draw_game(surface: pygame.Surface, poppy: Poppy) -> None:
-    """Draw the course with Poppy on it."""
-    art.draw_course(surface, poppy.course)
-    art.draw_poppy(surface, feet=poppy.feet, facing=poppy.facing)
+def draw_game(surface: pygame.Surface, game: Game, *, font: pygame.font.Font) -> None:
+    """Draw the course, Poppy, the cat and the star bar, and the try-again message once she has faded."""
+    art.draw_course(surface, game.poppy.course)
+    art.draw_cat(surface, feet=game.cat.feet)
+    art.draw_poppy(surface, feet=game.poppy.feet, facing=game.poppy.facing, opacity=game.poppy_opacity)
+    art.draw_star_bar(surface, stars=game.stars)
+    if game.poppy_vanished:
+        draw_message(surface, LOST_MESSAGE, font=font, centre=(TUNING.screen_width // 2, TUNING.screen_height // 2))
 
 
 async def run() -> None:
@@ -55,23 +60,25 @@ async def run() -> None:
     clock = pygame.time.Clock()
     font = pygame.font.Font(None, TUNING.message_font_size)
 
-    poppy = Poppy()
+    game = Game()
     started = False
     running = True
     while running:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
+            elif event.type == pygame.KEYDOWN and started and event.key == pygame.K_p:
+                game.try_again()
             elif event.type in {pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN}:
                 started = True
 
-        draw_game(screen, poppy)
+        draw_game(screen, game, font=font)
         if started:
             keys = pygame.key.get_pressed()
-            poppy.steer(steering_direction(left_held=keys[pygame.K_LEFT], right_held=keys[pygame.K_RIGHT]))
+            game.steer(steering_direction(left_held=keys[pygame.K_LEFT], right_held=keys[pygame.K_RIGHT]))
             if keys[pygame.K_UP]:
-                poppy.jump()
-            poppy.tick(clock.get_time() / 1000)
+                game.jump()
+            game.tick(clock.get_time() / 1000)
         else:
             centre = (TUNING.screen_width // 2, TUNING.screen_height // 2)
             draw_message(screen, INSTRUCTIONS, font=font, centre=centre)

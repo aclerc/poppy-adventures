@@ -21,7 +21,9 @@ narrate development, justify design decisions, or explain past bugs.
   - `course.py` — `Course` and `Platform`; `STARTING_COURSE` traced from the concept art.
   - `poppy.py` — `Poppy`'s movement. Imports no pygame and reads no clock; `tick(dt)` takes
     the time step from its caller.
-  - `art.py` — draws courses and Poppy from pygame primitives.
+  - `game.py` — `Game`: Poppy, the one cat on screen, her stars, fading and trying again.
+    Same rule as `poppy.py`: no pygame, no clock.
+  - `art.py` — draws courses, Poppy, cats and the star bar from pygame primitives.
   - `app.py` — the pygame window and keyboard.
   - `tuning.py` — every number worth changing during a playtest.
 - **`tests/`** — mirrors the package layout.

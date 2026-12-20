@@ -1,8 +1,9 @@
-"""Draws the course and Poppy.
+"""Draws the course, Poppy, the cats, and the star bar.
 
 Nothing here reads the game state; it only paints what it is told.
 """
 
+import math
 from functools import cache
 
 import pygame
@@ -52,9 +53,12 @@ def _draw_platform(surface: pygame.Surface, platform: Platform) -> None:
     pygame.draw.rect(surface, TUNING.grass_highlight_colour, highlight)
 
 
-def draw_poppy(surface: pygame.Surface, *, feet: Point, facing: int) -> None:
-    """Draw Poppy standing on `feet`, facing right (1) or left (-1)."""
+def draw_poppy(surface: pygame.Surface, *, feet: Point, facing: int, opacity: float = 1.0) -> None:
+    """Draw Poppy standing on `feet`, facing right (1) or left (-1), fading out as `opacity` drops to 0."""
     image = _poppy_image(facing=facing)
+    if opacity < 1:
+        image = image.copy()
+        image.set_alpha(round(255 * opacity))
     surface.blit(image, image.get_rect(midbottom=feet))
 
 
@@ -96,3 +100,92 @@ def _paint_poppy_facing_right() -> pygame.Surface:
     pygame.draw.circle(image, ear, (59, 22), 3)
     pygame.draw.arc(image, ink, pygame.Rect(50, 21, 9, 7), 3.6, 5.8, 1)
     return image
+
+
+def draw_cat(surface: pygame.Surface, *, feet: Point) -> None:
+    """Draw a cat standing on `feet`, facing left."""
+    image = _cat_image()
+    surface.blit(image, image.get_rect(midbottom=feet))
+
+
+@cache
+def _cat_image() -> pygame.Surface:
+    """Paint Spitclaw in a box `cat_width` by `cat_height`, paws along the bottom, facing left."""
+    image = pygame.Surface((TUNING.cat_width, TUNING.cat_height), pygame.SRCALPHA)
+    fur, stripe, ink = TUNING.cat_colour, TUNING.cat_stripe_colour, TUNING.ink_colour
+
+    tail = [(56, 36), (61, 24), (62, 14), (65, 8), (69, 8)]
+    pygame.draw.lines(image, ink, False, tail[:-1], 9)  # noqa: FBT003
+    pygame.draw.circle(image, ink, tail[-2], 5)
+    pygame.draw.lines(image, fur, False, tail[:-1], 5)  # noqa: FBT003
+    pygame.draw.circle(image, fur, tail[-2], 3)
+    for start, end in (((57, 26), (64, 27)), ((58, 18), (65, 18)), ((62, 11), (66, 14))):
+        pygame.draw.line(image, stripe, start, end, 2)
+
+    for left in (16, 25, 46, 54):
+        leg = pygame.Rect(left, 44, 5, 18)
+        pygame.draw.rect(image, fur, leg)
+        pygame.draw.rect(image, ink, leg, OUTLINE_WIDTH - 1)
+        paw = pygame.Rect(left - 3, 59, 10, 7)
+        pygame.draw.ellipse(image, fur, paw)
+        pygame.draw.ellipse(image, ink, paw, OUTLINE_WIDTH - 1)
+
+    trunk = pygame.Rect(14, 32, 46, 16)
+    pygame.draw.rect(image, fur, trunk, border_radius=3)
+    pygame.draw.rect(image, ink, trunk, OUTLINE_WIDTH, border_radius=3)
+
+    for outer, inner, tuft in (
+        (((6, 18), (8, 4), (16, 14)), ((8, 15), (9, 8), (13, 13)), (8, 4)),
+        (((18, 14), (26, 4), (28, 18)), ((20, 13), (25, 8), (26, 15)), (26, 4)),
+    ):
+        pygame.draw.polygon(image, fur, outer)
+        pygame.draw.polygon(image, ink, outer, OUTLINE_WIDTH - 1)
+        pygame.draw.polygon(image, TUNING.cat_ear_colour, inner)
+        for dx in (-3, 0, 3):
+            pygame.draw.line(image, ink, tuft, (tuft[0] + dx, tuft[1] - 4), 1)
+
+    head = (17, 25)
+    pygame.draw.circle(image, fur, head, 12)
+    pygame.draw.circle(image, ink, head, 12, OUTLINE_WIDTH)
+    for eye in ((12, 23), (22, 23)):
+        pygame.draw.circle(image, TUNING.cat_eye_colour, eye, 3)
+        pygame.draw.circle(image, ink, eye, 1)
+    pygame.draw.line(image, ink, (8, 18), (14, 20), 2)  # cross eyebrows
+    pygame.draw.line(image, ink, (26, 18), (20, 20), 2)
+    pygame.draw.polygon(image, ink, ((15, 27), (19, 27), (17, 29)))
+    pygame.draw.arc(image, ink, pygame.Rect(13, 30, 8, 6), 0.4, 2.7, 1)  # frown
+    for y in (27, 31):
+        pygame.draw.line(image, ink, (10, 29), (0, y), 1)
+        pygame.draw.line(image, ink, (24, 29), (34, y), 1)
+    return image
+
+
+def star_bar_rect() -> pygame.Rect:
+    """Return the box along the bottom of the screen the stars are drawn in."""
+    rect = pygame.Rect(0, 0, TUNING.max_stars * TUNING.star_spacing + 16, TUNING.star_bar_height)
+    rect.midbottom = (TUNING.screen_width // 2, TUNING.screen_height - 3)
+    return rect
+
+
+def star_centres() -> list[Point]:
+    """Return where each star sits in the star bar, left to right."""
+    bar = star_bar_rect()
+    first_x = bar.centerx - (TUNING.max_stars - 1) * TUNING.star_spacing // 2
+    return [(first_x + index * TUNING.star_spacing, bar.centery) for index in range(TUNING.max_stars)]
+
+
+def draw_star_bar(surface: pygame.Surface, *, stars: int) -> None:
+    """Draw the health bar along the bottom of the screen, with one star for each left."""
+    bar = star_bar_rect()
+    pygame.draw.rect(surface, TUNING.star_bar_colour, bar, border_radius=bar.height // 2)
+    for centre in star_centres()[:stars]:
+        _draw_star(surface, centre=centre, radius=TUNING.star_radius)
+
+
+def _draw_star(surface: pygame.Surface, *, centre: Point, radius: int) -> None:
+    points = []
+    for index in range(10):
+        reach = radius if index % 2 == 0 else radius * 0.45
+        angle = -math.pi / 2 + index * math.pi / 5
+        points.append((centre[0] + reach * math.cos(angle), centre[1] + reach * math.sin(angle)))
+    pygame.draw.polygon(surface, TUNING.star_colour, points)

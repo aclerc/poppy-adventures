@@ -27,8 +27,13 @@ class Platform:
 class Course:
     """One course: its grass platforms and the scenery drawn behind them."""
 
-    platforms: tuple[Platform, ...]
+    platforms: tuple[Platform, ...]  # the first is the ground along the bottom
     dirt: tuple[Rectangle, ...]
+
+    @property
+    def ground(self) -> Platform:
+        """The grass along the bottom of the course, where the cats walk."""
+        return self.platforms[0]
 
 
 STARTING_COURSE = Course(
