@@ -46,7 +46,13 @@ def draw_game(surface: pygame.Surface, game: Game, *, font: pygame.font.Font) ->
     """Draw the course, Poppy, the cat and the star bar, and the try-again message once she has faded."""
     art.draw_course(surface, game.poppy.course)
     art.draw_cat(surface, feet=game.cat.feet)
-    art.draw_poppy(surface, feet=game.poppy.feet, facing=game.poppy.facing, opacity=game.poppy_opacity)
+    art.draw_poppy(
+        surface,
+        feet=game.poppy.feet,
+        facing=game.poppy.facing,
+        opacity=game.poppy_opacity,
+        flashing=game.poppy_flashing,
+    )
     art.draw_star_bar(surface, stars=game.stars)
     if game.poppy_vanished:
         draw_message(surface, LOST_MESSAGE, font=font, centre=(TUNING.screen_width // 2, TUNING.screen_height // 2))

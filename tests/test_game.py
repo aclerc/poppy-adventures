@@ -4,6 +4,8 @@
 whole screen, or play until Poppy has lost every star, in a fraction of a second.
 """
 
+import itertools
+
 from poppy_adventures.course import STARTING_COURSE
 from poppy_adventures.game import Cat, Game, boxes_overlap
 from poppy_adventures.poppy import Poppy
@@ -183,3 +185,102 @@ class TestTryingAgain:
         assert game.poppy_opacity == 1
         assert game.poppy.feet == TUNING.poppy_start
         assert game.cat.x > TUNING.screen_width
+
+
+def touched_game() -> Game:
+    """Return a game the moment a cat has touched Poppy, standing on the bottom grass."""
+    game = Game(poppy=Poppy(x=TUNING.screen_width / 2))
+    game.cat = Cat(ground=GROUND, x=TUNING.screen_width / 2 + 30)
+    game.tick(FRAME)
+    assert game.stars == TUNING.max_stars - 1
+    return game
+
+
+class TestStunned:
+    @staticmethod
+    def test_not_stunned_at_the_start() -> None:
+        game = Game()
+        assert not game.poppy_stunned
+        assert not game.poppy_flashing
+
+    @staticmethod
+    def test_a_touch_stuns_her() -> None:
+        assert touched_game().poppy_stunned
+
+    @staticmethod
+    def test_she_cannot_walk_while_stunned() -> None:
+        game = touched_game()
+        x = game.poppy.x
+        for _ in range(round(0.9 / FRAME)):
+            game.steer(1)
+            game.tick(FRAME)
+        assert game.poppy.x == x
+
+    @staticmethod
+    def test_she_cannot_jump_while_stunned() -> None:
+        game = touched_game()
+        game.jump()
+        game.tick(FRAME)
+        assert game.poppy.on_ground
+
+    @staticmethod
+    def test_she_keeps_facing_the_same_way_while_stunned() -> None:
+        game = touched_game()
+        game.poppy.facing = -1
+        game.steer(1)
+        assert game.poppy.facing == -1
+
+    @staticmethod
+    def test_she_can_move_again_after_one_second() -> None:
+        game = touched_game()
+        play(game, seconds=TUNING.stunned_seconds)
+        assert not game.poppy_stunned
+        x = game.poppy.x
+        game.steer(1)
+        game.tick(FRAME)
+        assert game.poppy.x > x
+
+    @staticmethod
+    def test_she_falls_to_the_ground_if_touched_in_mid_air() -> None:
+        # "Stop moving" means she stops walking, not that she hangs in the air.
+        game = Game(poppy=Poppy(x=TUNING.screen_width / 2, y=GROUND - 20))
+        game.poppy.on_ground = False
+        game.cat = Cat(ground=GROUND, x=TUNING.screen_width / 2 + 30)
+        play(game, seconds=0.5)
+        assert game.poppy_stunned
+        assert game.poppy.on_ground
+
+    @staticmethod
+    def test_she_flashes_on_and_off_while_stunned() -> None:
+        game = touched_game()
+        seen = []
+        for _ in range(round(TUNING.stunned_seconds / FRAME) - 1):
+            seen.append(game.poppy_flashing)
+            game.tick(FRAME)
+        assert True in seen
+        assert False in seen
+        changes = sum(before != after for before, after in itertools.pairwise(seen))
+        assert changes >= TUNING.stunned_seconds / TUNING.flash_seconds - 2
+
+    @staticmethod
+    def test_she_stops_flashing_when_she_can_move_again() -> None:
+        game = touched_game()
+        play(game, seconds=TUNING.stunned_seconds)
+        assert not game.poppy_flashing
+
+    @staticmethod
+    def test_the_last_star_fades_her_instead_of_stunning_her() -> None:
+        game = Game(stars=1, poppy=Poppy(x=TUNING.screen_width / 2))
+        game.cat = Cat(ground=GROUND, x=TUNING.screen_width / 2 + 30)
+        game.tick(FRAME)
+        assert game.lost
+        assert not game.poppy_flashing
+
+    @staticmethod
+    def test_trying_again_clears_the_stun() -> None:
+        game = touched_game()
+        game.stars = 0
+        play(game, seconds=TUNING.fade_seconds + 0.1)
+        game.seconds_stunned = 0.5
+        game.try_again()
+        assert not game.poppy_stunned

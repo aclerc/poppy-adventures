@@ -5,7 +5,7 @@ import pygame
 from poppy_adventures import art
 from poppy_adventures.course import STARTING_COURSE
 from poppy_adventures.tuning import TUNING, Colour
-from tests.pixels import colour_at
+from tests.pixels import colour_at, looks_like
 
 # A colour that appears nowhere in the game, so "still this colour" means "never painted".
 SENTINEL: Colour = (255, 0, 255)
@@ -59,13 +59,15 @@ class TestPoppy:
 
     @staticmethod
     def test_faces_the_way_she_is_told() -> None:
-        # Her head is the tallest orange near her nose end: look for it on each side.
+        # Level with her eyes, her head and ears are far wider than her tail, so whichever
+        # half of her has more painted there is the half her head is on.
         def head_side(facing: int) -> int:
             surface = blank_surface()
             art.draw_poppy(surface, feet=(480, 300), facing=facing)
-            head_row = 300 - TUNING.poppy_height + 20
-            xs = [x for x in range(400, 560) if colour_at(surface, (x, head_row)) == TUNING.poppy_colour]
-            return 1 if sum(xs) / len(xs) > 480 else -1
+            eye_row = 300 - TUNING.poppy_height + 17
+            painted = [x for x in range(400, 560) if colour_at(surface, (x, eye_row)) != SENTINEL]
+            in_front = sum(x > 480 for x in painted)
+            return 1 if in_front > len(painted) / 2 else -1
 
         assert head_side(1) == 1
         assert head_side(-1) == -1
@@ -83,12 +85,16 @@ class TestCat:
 
     @staticmethod
     def test_faces_left_the_way_it_walks() -> None:
-        # Its red eyes are on its head, at the front: the left-hand side.
+        # Its red eyes are on its head, at the front: the left-hand side. Red here means far
+        # more red than green, with green and blue about equal, and bright enough not to be ink.
+        # The orange fur and tail stripes have far more green than blue, so they never count.
+        def is_red(colour: Colour) -> bool:
+            red, green, blue = colour
+            return red > 120 and red > 1.6 * green and abs(green - blue) < 15
+
         surface = blank_surface()
         art.draw_cat(surface, feet=(480, 300))
-        red = [
-            x for x in range(400, 560) for y in range(230, 300) if colour_at(surface, (x, y)) == TUNING.cat_eye_colour
-        ]
+        red = [x for x in range(400, 560) for y in range(220, 300) if is_red(colour_at(surface, (x, y)))]
         assert red
         assert max(red) < 480
 
@@ -121,4 +127,24 @@ class TestPoppyFading:
         surface = blank_surface()
         art.draw_poppy(surface, feet=(480, 300), facing=1, opacity=0.5)
         body = colour_at(surface, (480, 300 - 25))
-        assert body not in {TUNING.poppy_colour, SENTINEL}
+        assert not looks_like(body, TUNING.poppy_colour)
+        assert body != SENTINEL
+
+
+class TestPoppyFlashing:
+    @staticmethod
+    def test_flashing_turns_her_red() -> None:
+        surface = blank_surface()
+        art.draw_poppy(surface, feet=(480, 300), facing=1, flashing=True)
+        red, green, blue = colour_at(surface, (480, 300 - 25))
+        assert red > 2 * green
+        assert red > 2 * blue
+
+    @staticmethod
+    def test_flashing_keeps_her_shape() -> None:
+        def outline(*, flashing: bool) -> list[int]:
+            surface = blank_surface()
+            art.draw_poppy(surface, feet=(480, 300), facing=1, flashing=flashing)
+            return painted_columns(surface)
+
+        assert outline(flashing=True) == outline(flashing=False)

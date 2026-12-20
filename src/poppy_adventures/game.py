@@ -4,6 +4,7 @@ Nothing here draws anything or reads a clock. `tick` advances the game by a time
 supplied by the caller, so a whole game can be played out in a test without a window.
 """
 
+import math
 from dataclasses import dataclass, field
 
 from poppy_adventures.poppy import Poppy
@@ -47,11 +48,12 @@ class Cat:
 
 @dataclass
 class Game:
-    """One game on a course: dodge the cats, and lose a star each time one touches Poppy."""
+    """One game on a course: dodge the cats. Each one that touches Poppy takes a star and freezes her."""
 
     poppy: Poppy = field(default_factory=Poppy)
     stars: int = TUNING.max_stars
     seconds_fading: float = 0.0
+    seconds_stunned: float = 0.0
     cat: Cat = field(init=False)
 
     def __post_init__(self) -> None:
@@ -69,17 +71,33 @@ class Game:
         return max(0.0, 1 - self.seconds_fading / TUNING.fade_seconds)
 
     @property
+    def poppy_stunned(self) -> bool:
+        """Whether Poppy is frozen after a cat touched her."""
+        return self.seconds_stunned > 0
+
+    @property
+    def poppy_flashing(self) -> bool:
+        """Whether Poppy is drawn red this moment: on and off in turn while she is stunned."""
+        if not self.poppy_stunned:
+            return False
+        flashes_so_far = (TUNING.stunned_seconds - self.seconds_stunned) / TUNING.flash_seconds
+        return math.floor(flashes_so_far) % 2 == 0
+
+    @property
     def poppy_vanished(self) -> bool:
         """Whether Poppy has lost and finished fading away."""
         return self.lost and self.poppy_opacity == 0
 
     def steer(self, direction: int) -> None:
-        """Walk Poppy left (-1), right (1), or stand still (0). Ignored once lost."""
-        self.poppy.steer(0 if self.lost else direction)
+        """Walk Poppy left (-1), right (1), or stand still (0). Ignored while stunned or once lost."""
+        if self.lost or self.poppy_stunned:
+            self.poppy.direction = 0
+        else:
+            self.poppy.steer(direction)
 
     def jump(self) -> None:
-        """Make Poppy jump. Ignored once lost."""
-        if not self.lost:
+        """Make Poppy jump. Ignored while stunned or once lost."""
+        if not self.lost and not self.poppy_stunned:
             self.poppy.jump()
 
     def try_again(self) -> None:
@@ -88,6 +106,7 @@ class Game:
             self.poppy = Poppy(course=self.poppy.course)
             self.stars = TUNING.max_stars
             self.seconds_fading = 0.0
+            self.seconds_stunned = 0.0
             self.cat = self._new_cat()
 
     def tick(self, dt: float) -> None:
@@ -98,6 +117,9 @@ class Game:
             dt -= step
 
     def _step(self, dt: float) -> None:
+        self.seconds_stunned = max(0.0, self.seconds_stunned - dt)
+        if self.poppy_stunned:
+            self.poppy.direction = 0
         self.poppy.tick(dt)
         self.cat.x -= TUNING.cat_speed * dt
         if self.cat.gone:
@@ -108,6 +130,8 @@ class Game:
         elif not self.cat.has_hit and boxes_overlap(self._poppy_box(), self.cat.hit_box()):
             self.cat.has_hit = True
             self.stars -= 1
+            if not self.lost:
+                self.seconds_stunned = TUNING.stunned_seconds
 
     def _poppy_box(self) -> Box:
         return _box(feet=(self.poppy.x, self.poppy.y), size=TUNING.poppy_hit_size)

@@ -17,8 +17,8 @@ To play the desktop version:
 uv run main.py
 ```
 
-LEFT and RIGHT walk Poppy, UP jumps. Each cat that touches her takes one of her five stars;
-when they are all gone, press P to try again.
+LEFT and RIGHT walk Poppy, UP jumps. Each cat that touches her takes one of her five stars and
+freezes her for a second; when they are all gone, press P to try again.
 
 To run formatting, linting and tests:
 
@@ -47,5 +47,6 @@ an explanatory message if this is missed.
 - `src/poppy_adventures/game.py` — the cats, the stars, losing and trying again. Also
   imports no pygame.
 - `src/poppy_adventures/art.py` — draws the course, Poppy, the cats and the star bar.
+- `src/poppy_adventures/sprites.py` — paints Poppy and Spitclaw the cat, shaded to look rounded.
 - `src/poppy_adventures/app.py` — the window and the arrow keys.
 - `src/poppy_adventures/tuning.py` — every number worth tweaking during a playtest.

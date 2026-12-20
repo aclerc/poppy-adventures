@@ -7,7 +7,7 @@ from poppy_adventures.app import INSTRUCTIONS, LOST_MESSAGE, draw_game, draw_mes
 from poppy_adventures.game import Game
 from poppy_adventures.poppy import Poppy
 from poppy_adventures.tuning import TUNING, Colour
-from tests.pixels import colour_at
+from tests.pixels import colour_at, looks_like
 
 MIDDLE = (TUNING.screen_width // 2, TUNING.screen_height // 2)
 
@@ -42,8 +42,7 @@ def test_draws_poppy_where_she_stands() -> None:
     surface = screen()
     draw_game(surface, Game(poppy=Poppy(x=700)), font=font())
     body = (700, TUNING.poppy_start[1] - 25)
-    red, green, blue, _ = surface.get_at(body)
-    assert (red, green, blue) == TUNING.poppy_colour
+    assert looks_like(colour_at(surface, body), TUNING.poppy_colour)
 
 
 def test_instructions_fit_on_screen() -> None:
